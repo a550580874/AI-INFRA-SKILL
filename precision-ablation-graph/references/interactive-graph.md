@@ -27,6 +27,7 @@ Archify 为节点配置单个 HTML `drilldowns` 时，可能把该节点渲染�
     "projection": {
       "panel": "projection",
       "label": "FusedProjection.forward",
+      "copyLabel": "FusedProjection.forward（gemm_bf16_nt(x, w)）",
       "sublabel": "gemm_bf16_nt(x, w)",
       "explanation": "x 来自上游激活，w 来自 checkpoint。"
     }

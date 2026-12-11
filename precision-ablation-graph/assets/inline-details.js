@@ -92,7 +92,7 @@
     previous = id;
     const item = data.nodes[id];
     const panel = data.panels[item.panel];
-    const title = item.label || heading.textContent.trim();
+    const title = item.copyLabel || item.label || heading.textContent.trim();
     const copyText = [title,item.sublabel];
     const bar = element('div');
     bar.className = 'inline-copy-tools';
