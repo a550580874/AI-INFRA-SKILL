@@ -1,0 +1,16 @@
+#focus-chip:has(#inline-node-details:not([hidden])) { width: min(37rem, calc(100% - 24px)); max-width: none; max-height: min(48rem, calc(100% - 24px)); overflow: auto; }
+#focus-chip:has(#inline-node-details:not([hidden])) #btn-focus-relations { display: inline-flex; }
+#focus-chip:has(#inline-node-details:not([hidden])):not([data-relations-expanded="true"]) .relationship-lens-list { display: none; }
+#inline-node-details { user-select: text; padding: 10px 12px; }
+#inline-node-details[hidden] { display: none; }
+.inline-copy-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.inline-copy-tools button { border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); padding: 4px 8px; cursor: pointer; font: inherit; }
+.inline-copy-tools button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.inline-copy-tools span { font-size: 12px; }
+.inline-node-scroll { min-height: min(28vh, 168px); max-height: min(55vh, 480px); overflow: auto; overscroll-behavior: contain; font-size: 13px; line-height: 1.5; }
+.inline-node-scroll p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; }
+.inline-node-scroll h3 { margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
+.inline-table-scroll { overflow-x: auto; margin: 8px 0 12px; }
+.inline-table-scroll table { border-collapse: collapse; width: 100%; }
+.inline-table-scroll :is(th,td) { padding: 4px 5px; border: 1px solid var(--border); text-align: left; vertical-align: top; min-width: 3em; }
+#focus-label, #focus-detail, #focus-explanation-body, .card { user-select: text; }
