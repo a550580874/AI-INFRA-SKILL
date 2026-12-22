@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Infra 技术汇报 PPT"
+  short_description: "将训练精度与性能实验整理成一份结论明确、数据可核对的中文演示文稿"
+  default_prompt: "请使用 $ai-infra-ppt，把提供的实验材料整理成一份可编辑的中文技术汇报 PPT，逐章突出当前目录，核对指标和差值方向。"
