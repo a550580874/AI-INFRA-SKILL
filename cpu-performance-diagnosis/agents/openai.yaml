@@ -1,0 +1,4 @@
+interface:
+  display_name: "CPU 性能诊断"
+  short_description: "只读核查 Linux 各主机的 CPU 调频策略，列出异常和缺失的 CPU 编号"
+  default_prompt: "请用 $cpu-performance-diagnosis 检查指定 Linux 主机的在线 CPU 是否全部采用 performance 调频策略，并按主机列出异常编号和未读到的数据。"
