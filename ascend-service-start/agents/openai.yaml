@@ -1,0 +1,4 @@
+interface:
+  display_name: "昇腾服务启动"
+  short_description: "准备昇腾容器与多机训练命令，交给 WorkBuddy 执行并回传首错"
+  default_prompt: "使用 $ascend-service-start 准备双机启动脚本和 WorkBuddy 指令，首错回传后由你分析修复。"
