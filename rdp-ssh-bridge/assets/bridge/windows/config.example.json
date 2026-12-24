@@ -1,0 +1,6 @@
+{
+  "bridge_id": "__DG_PR_BRIDGE_ID__",
+  "share": "\\\\tsclient\\codex-bridge",
+  "ssh_path": "C:\\Windows\\System32\\OpenSSH\\ssh.exe",
+  "targets": []
+}
