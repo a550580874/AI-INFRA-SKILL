@@ -110,6 +110,21 @@ def check_data(data):
     for side, label in enumerate(data.get("sideLabels", [])):
         if not isinstance(label, str) or not label:
             fail(f"sideLabels[{side}] must be a non-empty string")
+    scopes = data.get("eventQuery", {}).get("scopes", []) if isinstance(data.get("eventQuery", {}), dict) else None
+    if scopes is None:
+        fail("eventQuery must be an object with an optional scopes list")
+    if not isinstance(scopes, list):
+        fail("eventQuery.scopes must be a list of {label, tracks}")
+    for index, scope in enumerate(scopes):
+        if not isinstance(scope, dict) or not isinstance(scope.get("label"), str) or not scope["label"]:
+            fail(f"eventQuery.scopes[{index}] needs a non-empty label")
+        tracks = scope.get("tracks")
+        if not isinstance(tracks, list) or not tracks or not all(isinstance(t, int) and 0 <= t < TRACK_COUNT for t in tracks):
+            fail(f"eventQuery.scopes[{index}].tracks must be a non-empty list of lane numbers 0..{TRACK_COUNT - 1}")
+        if len(set(tracks)) != len(tracks):
+            fail(f"eventQuery.scopes[{index}].tracks has duplicates")
+    if "sourceNote" in data and not isinstance(data["sourceNote"], str):
+        fail("sourceNote must be a string")
 
 
 def fill(page, values):

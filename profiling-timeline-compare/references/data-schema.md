@@ -28,6 +28,8 @@
 | `collectiveGroupLabels` | 否 | 通信组 ID 前 8 位到名称的映射，作为 `collectiveLabels` 的兜底。 |
 | `timelineImpact` | 否 | 提供「Timeline 分类」「Timeline 影响」「算子实现」三列，见下文。不提供时这三列隐藏。 |
 | `communicationBandwidth` | 否 | 提供「通信量 / 计算带宽」列，见下文。不提供时该列隐藏。 |
+| `eventQuery` | 否 | `{"scopes": [{"label", "tracks"}]}`，是「圈选统计与事件查询」里的事件范围下拉，见下文。缺省只有「全部设备记录」一项，此时不显示下拉。 |
+| `sourceNote` | 否 | 一段文字，说明数据来自哪些表或文件，显示在「时间坐标与匹配规则」里。不提供时不显示这一行。 |
 | `captureBounds`、`anchors`、`dtSelectedNative`、`dtOtherNativeStep` | 否 | 来源记录。页面脚本不读取。 |
 
 ## devices[i]
@@ -117,3 +119,12 @@
 ## communicationBandwidth
 
 每侧一个对象：`{"<事件下标>": [已知数据量字节数, "collective" 或其他类型]}`。集合通信填单 rank 的等效字节。
+
+## eventQuery
+
+`{"scopes": [{"label": "业务算子与设备搬运", "tracks": [0, 1, 2, 3]}]}`。
+
+- `label` 是下拉里显示的文字；`tracks` 列出这个范围包含的泳道号，不能重复。
+- 只统计落在这些泳道里的事件。要让用户在「业务算子」和「全部记录」之间切换，就写两项，前一项是默认值。
+- 页面按算子名和泳道归并，所以同一算子出现在几个泳道就有几行。
+- 签名规则由页面固定：泳道 1 且有 `collectives` 记录的事件用 rank 数、数据类型和元素数；其他事件用 `shapeDefs` 里的输入和输出维度；两者都没有时不参与相同率。

@@ -51,6 +51,25 @@
  <p id="scopeEventTotals" class="small" aria-live="polite"></p><details class="phase-overview"><summary>Timeline 影响统计口径</summary><p><span id="mainStreamNote"></span>主流计算计自身时间，其他流的计算只计主流未覆盖的片段。通信含 DeepEP，按所有计算流未覆盖的片段计。</p><p>Memcpy Host-bound 计同一宿主线程处理相关搬运 API 时，主流尚未下发且设备上对应搬运流正在执行的交集。DT 会扣除已记录的主流设备等待。Memcpy 独行要求当时只有搬运在执行，命中 Host-bound 的片段优先归入 Host-bound。其他重叠时段归入 Memcpy 其他并行，影响记 0。Host-bound 统计反映已定位的区间，实际还可能有采集无法判定的等待。</p><p>同一次调用可跨多个类别，各行显示该类的调用次数和圈内耗时。Timeline 影响按每行两侧各自的区间并集计算，跨行可能重叠。设备 Free time 和组合核间间隔显示为参考项。</p><p>通信量与带宽按触及当前行的完整调用去重。同一调用可出现在不同 Timeline 类别中。集合通信使用单 rank 等效字节。UB 传输速率另按记录到的数据包忙时计算。</p><p>算子实现按两侧分别标注。编译器 Triton 名称或源码中对应的 Triton JIT kernel 标为 Triton，其余设备算子归入其他。实现筛选命中任一侧即保留该匹配行。</p></details>
  <p class="small">时间框使用各侧原始毫秒坐标。与圈选有正时长重叠的事件计一次，累计耗时按圈选边界裁切。跨流算子耗时可重叠。单边正则规则在汇总中分为有效配对和未配对两行，已归属其他配对的调用留在各自的行。组合调用按圈内首尾跨度计时，包含核间间隔，重叠的核时间只计一次。核间隔可能有其他流在执行。Shape 按圈内有连线的调用核对。通信比较元素数和组大小，DeepEP 比较可对应的主输入。</p>
 </section>
+<section class="surface" id="eventQuery" aria-labelledby="eqTitle">
+ <h2 id="eqTitle">圈选统计与事件查询</h2>
+ <div class="stats-tools">
+  <button id="eqSummary" type="button" aria-pressed="true">算子汇总</button><button id="eqEvents" type="button" aria-pressed="false">逐条事件</button>
+  <label>事件范围 <select id="eqScope"></select></label>
+  <label id="eqSideLabel" hidden>查询侧 <select id="eqSide"><option value="0"></option><option value="1"></option></select></label>
+  <input type="search" id="eqSearch" class="eq-search" placeholder="搜索算子、Shape、流或 ID" aria-label="搜索算子、Shape、流或 ID">
+  <label>排序 <select id="eqSort"></select></label>
+ </div>
+ <p id="eqSelection" class="small" aria-live="polite"></p>
+ <p id="eqDefinition" class="small"></p>
+ <div class="tablewrap"><table><thead id="eqHead"></thead><tbody id="eqBody"></tbody></table></div>
+ <div class="stats-tools">
+  <button id="eqPrev" type="button" aria-label="上一页">‹</button><button id="eqNext" type="button" aria-label="下一页">›</button>
+  <label>跳至 <input id="eqPage" type="number" min="1" value="1" class="eq-page"> 页</label>
+  <span id="eqPaging" class="small" aria-live="polite"></span>
+  <label>每页 <select id="eqLimit"><option value="50">50</option><option value="100">100</option><option value="250">250</option><option value="0">全部</option></select></label>
+ </div>
+</section>
 <div class="inspector">
  <section class="surface">
   <h2>算子定位</h2><div id="selection" aria-live="polite"></div>
@@ -94,6 +113,7 @@
 <details class="surface">
  <summary>时间坐标与匹配规则</summary>
  <p class="small" id="provenance"></p>
+ <p class="small" id="sourceNote" hidden></p>
  <p class="small">对齐只给两边加时间偏移。<span id="originNote"></span>分组泳道可同时包含多条物理流，点击事件可查看流号或运行时 ID。</p>
  <p class="small">微批 0 的连线经端点、流程、次序、通信组或形状复核。通信签名匹配要求同组调用序列结构一致，配对事件的集合通信类型、dtype、组大小和元素数一致。顺序候选基于同名核或同类 DeepEP 主核与尾核的调用次序。</p>
 </details>

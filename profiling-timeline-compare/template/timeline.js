@@ -472,7 +472,7 @@ function populatePhaseControls() {
   const rootOption=document.createElement("option");
   rootOption.value="phase:whole";rootOption.textContent=root.title;
   phaseSelect.insertBefore(rootOption,before);
-  for(const phase of phaseChildren.get(root.id)) {
+  for(const phase of phaseChildren.get(root.id)??[]) {
     const siblings=phaseChildren.get(phase.id);
     if(!siblings) {
       const option=document.createElement("option");
@@ -1548,7 +1548,171 @@ function refreshRangeSummary() {
   state.page=0;
   renderStats();
   if(el("catalogScope").value==="range")renderCatalog(true);
+  eqRefresh();
 }
+// ---- 圈选统计与事件查询 ----
+const EQ_SCOPES=Array.isArray(data.eventQuery?.scopes)&&data.eventQuery.scopes.length?
+  data.eventQuery.scopes.map(scope=>({label:scope.label,tracks:scope.tracks})):[{label:"全部设备记录",tracks:[0,1,2,3]}];
+const eq={mode:"summary",page:1,rows:[],timer:0};
+const pct=(value,digits=1)=>value.toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits});
+const ms=ns=>pct(ns/MS,3);
+function mk(tag,text,cls="") {
+  const element=document.createElement(tag);
+  if(text!=null)element.textContent=text;
+  if(cls)element.className=cls;
+  return element;
+}
+function eqWindows(side) {
+  const windows=windowsFor(side).slice();
+  return windows.length?mergeWindows(windows):[data.traceRanges[side].slice()];
+}
+function eqSignature(side,id) {
+  const event=sides[side].events[id], collective=sides[side].collectives[id];
+  if(event[3]===1&&collective)
+    return collective[3]+" ranks · "+collective[2]+" · "+pct(collective[4],0)+" 元素";
+  const shape=shapeFor(side,id);
+  if(!shape)return "";
+  const input=shape[1]?fmtDims(shape[1]):"", output=shape[2]?fmtDims(shape[2]):"";
+  return input||output?"输入 "+(input||"—")+" → 输出 "+(output||"—"):"";
+}
+function eqMatches(side,id,query) {
+  if(!query)return true;
+  const event=sides[side].events[id];
+  return [sides[side].names[event[2]],eqSignature(side,id),String(event[4]),String(event[5])]
+    .some(text=>text.toLowerCase().includes(query));
+}
+function eqCounts(side,windows,tracks,query) {
+  const rows=new Map(), device=sides[side];
+  for(let id=0;id<rawCounts[side];id++) {
+    const event=device.events[id];
+    if(!tracks.includes(event[3]))continue;
+    const ns=clippedDuration(event[0],event[1],windows);
+    if(ns<=0||!eqMatches(side,id,query))continue;
+    const key=event[2]+":"+event[3];
+    let row=rows.get(key);
+    if(!row) {row={name:device.names[event[2]],track:event[3],n:0,ns:0,shaped:0,shapes:new Set()};rows.set(key,row);}
+    row.n++;row.ns+=ns;
+    const signature=eqSignature(side,id);
+    if(signature) {row.shaped++;row.shapes.add(signature);}
+  }
+  return rows;
+}
+function eqShapeCell(a,b) {
+  const cell=mk("td",null,"eq-shape");
+  if(!a?.shapes.size||!b?.shapes.size) {
+    cell.textContent="—";
+    cell.title=!a||!b?"只有一侧有调用":"其中一侧缺少 Shape 或载荷记录";
+    return cell;
+  }
+  const left=[...a.shapes].filter(x=>!b.shapes.has(x)), right=[...b.shapes].filter(x=>!a.shapes.has(x));
+  const common=a.shapes.size-left.length, total=a.shapes.size+right.length;
+  cell.title="共同签名 "+common+" / 并集 "+total+"；有记录的 "+SCOPES[0]+" 调用 "+a.shaped+" / "+a.n+
+    "，"+SCOPES[1]+" "+b.shaped+" / "+b.n;
+  if(!left.length&&!right.length) {cell.textContent="100%";return cell;}
+  const details=mk("details",null,"eq-shape");
+  details.append(mk("summary",pct(common/total*100)+"% · 有差异"));
+  for(const [label,list] of [["仅 "+SCOPES[0],left],["仅 "+SCOPES[1],right]]) {
+    if(!list.length)continue;
+    details.append(mk("p",label+" · "+list.length+" 种"));
+    const items=mk("ul");list.forEach(item=>items.append(mk("li",item)));details.append(items);
+  }
+  cell.append(details);
+  return cell;
+}
+function eqRefresh() {
+  eq.page=1;
+  const windows=SCOPES.map((_,side)=>eqWindows(side));
+  const query=el("eqSearch").value.trim().toLowerCase();
+  const tracks=EQ_SCOPES[+el("eqScope").value].tracks;
+  const events=eq.mode==="events";
+  el("eqSideLabel").hidden=!events;
+  el("eqSort").parentElement.hidden=events;
+  const all=el("eqLimit").querySelector('option[value="0"]');
+  all.disabled=events;all.hidden=events;
+  if(events&&el("eqLimit").value==="0")el("eqLimit").value="50";
+  el("eqSelection").textContent="统计范围："+windows.map((w,side)=>{
+    const total=w.reduce((sum,[a,b])=>sum+b-a,0), picked=windowsFor(side).length;
+    return SCOPES[side]+" "+(picked?picked+" 段圈选":"整步")+" · "+pct(total/1e9,3)+" s";
+  }).join("；");
+  if(events) {
+    const side=+el("eqSide").value, device=sides[side];
+    eq.rows=[];
+    for(let id=0;id<rawCounts[side];id++) {
+      const event=device.events[id];
+      if(tracks.includes(event[3])&&clippedDuration(event[0],event[1],windows[side])>0&&eqMatches(side,id,query))
+        eq.rows.push(id);
+    }
+    el("eqDefinition").textContent="逐条事件按设备开始时间排序，耗时为事件自身的时长。点击算子可在时间线上定位该事件。";
+  } else {
+    const [left,right]=SCOPES.map((_,side)=>eqCounts(side,windows[side],tracks,query));
+    eq.rows=[...new Set([...left.keys(),...right.keys()])].map(key=>{
+      const a=left.get(key), b=right.get(key);
+      return {a,b,name:(a??b).name,track:(a??b).track,delta:(a?.ns??0)-(b?.ns??0)};
+    });
+    const sort=el("eqSort").value;
+    const value=sort==="left"?row=>row.a?.ns??0:sort==="right"?row=>row.b?.ns??0:
+      sort==="count"?row=>row.a?.n??0:row=>row.delta;
+    eq.rows.sort((x,y)=>value(y)-value(x)||x.name.localeCompare(y.name));
+    el("eqDefinition").textContent="耗时为各事件与圈选区间交集的累计值，未圈选的一侧按整步计。按算子名、泳道归并。耗时比采用整组累计。Shape / 载荷相同率为两侧共有签名数除以签名并集数：计算事件使用已记录的输入与输出 Shape，通信事件使用 rank 数、数据类型和元素数。点击差异可展开。";
+  }
+  eqRender();
+}
+function eqRender() {
+  const events=eq.mode==="events";
+  const limit=Number(el("eqLimit").value)||Math.max(1,eq.rows.length);
+  const pages=Math.max(1,Math.ceil(eq.rows.length/limit));
+  eq.page=Math.max(1,Math.min(pages,eq.page));
+  el("eqPage").max=pages;el("eqPage").value=eq.page;
+  el("eqPrev").disabled=eq.page<=1;el("eqNext").disabled=eq.page>=pages;
+  el("eqPaging").textContent="共 "+eq.rows.length.toLocaleString("en-US")+" 行 · "+eq.page+" / "+pages+" 页";
+  const heads=events?["原始算子","泳道","开始 ms","耗时 ms","流","ID","输入 → 输出"]:
+    ["算子 / 泳道",SCOPES[0]+" 次数",SCOPES[0]+" ms",SCOPES[1]+" 次数",SCOPES[1]+" ms",
+     SCOPES[0]+" − "+SCOPES[1]+" ms",SCOPES[0]+" / "+SCOPES[1],"Shape / 载荷相同率"];
+  const head=mk("tr");heads.forEach(text=>head.append(mk("th",text)));el("eqHead").replaceChildren(head);
+  const fragment=document.createDocumentFragment();
+  for(const item of eq.rows.slice((eq.page-1)*limit,eq.page*limit)) {
+    const tr=mk("tr");
+    if(events) {
+      const side=+el("eqSide").value, event=sides[side].events[item];
+      const cell=mk("td"), button=mk("button",sides[side].names[event[2]],"kernel-choice");
+      button.type="button";
+      button.onclick=()=>{selectEvent(side,item);focus();};
+      cell.append(button);
+      tr.append(cell,mk("td",TRACKS[event[3]]),mk("td",ms(event[0]),"num"),mk("td",ms(event[1]-event[0]),"num"),
+        mk("td",event[4]||"—","num"),mk("td",event[5]||"—","num"),mk("td",eqSignature(side,item)||"—"));
+    } else {
+      const {a,b,name,track,delta}=item;
+      const num=(value,format)=>value==null?"—":format(value);
+      tr.append(mk("td",name+" · "+TRACKS[track]),mk("td",num(a?.n,v=>v.toLocaleString("en-US")),"num"),
+        mk("td",num(a?.ns,ms),"num"),mk("td",num(b?.n,v=>v.toLocaleString("en-US")),"num"),
+        mk("td",num(b?.ns,ms),"num"),mk("td",(delta>0?"+":"")+ms(delta),"num"),
+        mk("td",a?.ns&&b?.ns?pct(a.ns/b.ns*100)+"%":"—","num"),eqShapeCell(a,b));
+    }
+    fragment.append(tr);
+  }
+  el("eqBody").replaceChildren(fragment);
+}
+EQ_SCOPES.forEach((scope,index)=>{
+  const option=mk("option",scope.label);option.value=index;el("eqScope").append(option);
+});
+el("eqScope").parentElement.hidden=EQ_SCOPES.length<2;
+[0,1].forEach(side=>{el("eqSide").options[side].textContent=SCOPES[side];});
+[["delta",SCOPES[0]+" − "+SCOPES[1]+" 耗时"],["left",SCOPES[0]+" 耗时"],["right",SCOPES[1]+" 耗时"],["count",SCOPES[0]+" 次数"]]
+  .forEach(([value,label])=>{const option=mk("option",label);option.value=value;el("eqSort").append(option);});
+function eqMode(events) {
+  eq.mode=events?"events":"summary";
+  el("eqSummary").setAttribute("aria-pressed",String(!events));
+  el("eqEvents").setAttribute("aria-pressed",String(events));
+  eqRefresh();
+}
+el("eqSummary").onclick=()=>eqMode(false);
+el("eqEvents").onclick=()=>eqMode(true);
+for(const id of ["eqScope","eqSide","eqSort"])el(id).onchange=()=>eqRefresh();
+el("eqSearch").oninput=()=>{clearTimeout(eq.timer);eq.timer=setTimeout(eqRefresh,180);};
+el("eqLimit").onchange=()=>{eq.page=1;eqRender();};
+el("eqPage").onchange=()=>{eq.page=Number(el("eqPage").value)||1;eqRender();};
+el("eqPrev").onclick=()=>{eq.page--;eqRender();};
+el("eqNext").onclick=()=>{eq.page++;eqRender();};
 function formDur(ns) {
   return Math.abs(ns)>=MS?(ns/MS).toFixed(4)+" ms":(ns/1000).toFixed(3)+" μs";
 }
@@ -1768,6 +1932,8 @@ function applyStaticLabels() {
   el("catalogSearch").placeholder="搜索 "+SCOPES[0]+" 或 "+SCOPES[1]+" 算子";
   canvas.setAttribute("aria-label",SCOPES[0]+" 与 "+SCOPES[1]+" 设备事件共用时间轴。滚轮缩放，拖动平移，Shift 加拖动圈选。");
   const origins=data.origins??[];
+  el("sourceNote").textContent=data.sourceNote??"";
+  el("sourceNote").hidden=!data.sourceNote;
   el("originNote").textContent=SCOPES[0]+" 原始事件时间相对于 "+(origins[0]??"采集起点")+"，"+
     SCOPES[1]+" 相对于 "+(origins[1]??"采集起点")+"。";
   const streams=timelineEvidence?.streams;
