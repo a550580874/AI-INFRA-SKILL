@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+{{CSS}}
+</style></head><body>
+<header><h1>{{H1}}</h1><p>{{SUBTITLE}}</p></header>
+<main>
+{{REPORT}}
+<div class="surface">
+<div class="controls">
+  <label>按训练流程对齐 <select id="align"><option value="" disabled>选择训练阶段</option><option value="native">各自原始起点</option><option value="selected" disabled>选中的算子</option></select></label>
+  <button id="sample" class="primary">微批 0 前向</button><button id="full">整步</button><button id="brushMode" aria-pressed="false">圈选模式</button><span id="scopeShortcuts"></span>
+  <button id="zoomIn" aria-label="放大">＋</button><button id="zoomOut" aria-label="缩小">−</button>
+  <label><input id="links" type="checkbox" checked> 显示连线</label>
+  <label><input id="candidates" type="checkbox"> 显示顺序候选</label>
+ </div>
+
+ <details id="phaseOverview" class="phase-overview">
+  <summary>展开训练流程与各阶段耗时</summary>
+  <div class="actions phase-multi">
+   <button id="applyChecked" type="button" disabled>对齐勾选阶段</button>
+   <button id="clearChecked" type="button" disabled>清除勾选</button>
+   <span id="checkedCount" class="small" aria-live="polite"></span>
+  </div>
+  <p class="small">同级阶段首尾相接。勾选多个阶段时，圈选与统计按区间并集计算。</p>
+  <div id="phaseTree"></div>
+ </details>
+ <div class="legend">
+  <span><i class="swatch c0"></i>计算</span><span><i class="swatch c1"></i>NCCL / HCCL</span>
+  <span><i class="swatch c2"></i>DeepEP</span><span><i class="swatch c3"></i>搬运</span><span><i class="swatch c4"></i>event wait（设备空隙）</span>
+  <span><i class="stroke l0"></i>微批 0 已复核</span><span><i class="stroke l1"></i>通信签名匹配</span><span><i class="stroke l2"></i>同序候选</span><span><i class="stroke l3"></i>手动规则</span>
+ </div>
+ <div class="chart-frame"><canvas id="view" tabindex="0" aria-label="H20 与 DT 设备事件共用时间轴。滚轮缩放，拖动平移，Shift 加拖动圈选。"></canvas><div id="eventHover" class="tooltip" hidden></div></div>
+ <label class="scroll">位置 <input type="range" id="position" min="0" max="1000" value="0" aria-label="时间线位置"></label>
+ <div class="sub"><span id="viewStatus"></span><span>滚轮缩放 · 拖动平移 · Shift 加拖动圈选 · 悬停查看算子和耗时</span></div>
+</div>
+<section class="surface">
+ <h2>圈选范围对比</h2>
+ <div class="ranges">
+  <div class="range-entry"><b data-side="0">H20</b><input type="number" step="0.000001" id="start0" > – <input type="number" step="0.000001" id="end0" > ms <span id="rangeSize0"></span></div>
+  <div class="range-entry"><b data-side="1">DT</b><input type="number" step="0.000001" id="start1" > – <input type="number" step="0.000001" id="end1" > ms <span id="rangeSize1"></span></div>
+ </div>
+ <p id="phaseNote" class="small"></p>
+ <div id="selectedWindows" class="small" hidden></div>
+ <div class="stats-tools">
+  <label title="两侧表头都设置名称筛选时，交集要求两侧命中，并集保留任一侧命中的行">
+   两侧表头名称筛选 <select id="statNameJoin"><option value="intersection">交集</option><option value="union">并集</option></select>
+  </label><button id="allOperators" type="button">整步全部算子</button><button id="clearRanges">清除范围</button><label>每页 <select id="statPageSize" aria-label="算子汇总显示行数"><option value="all">全部</option><option value="30">30</option><option value="100">100</option></select></label><button id="statPrev" aria-label="上一页">‹</button><button id="statNext" aria-label="下一页">›</button><span id="statsInfo" class="small" aria-live="polite"></span></div>
+ <div class="tablewrap"><table><thead><tr><th><span data-side="0">H20</span> 算子</th><th>次数</th><th>累计耗时</th><th><span data-side="1">DT</span> 算子</th><th>次数</th><th>累计耗时</th><th><span data-side="1">DT</span> − <span data-side="0">H20</span></th><th title="左侧耗时 ÷ 右侧耗时 × 100%">Ratio % · <span data-side="0">H20</span> / <span data-side="1">DT</span></th><th>Shape 核对</th><th id="thTimelineClass">Timeline 分类</th><th id="thTimelineImpact" title="两侧各自的影响区间并集">Timeline 影响</th><th id="thImplementation">算子实现</th><th id="thBandwidth" title="已知数据量 ÷ 首尾完整的设备调用累计时长">通信量 / 计算带宽</th></tr></thead><tbody id="statsBody"></tbody></table></div>
+ <p id="scopeEventTotals" class="small" aria-live="polite"></p><details class="phase-overview"><summary>Timeline 影响统计口径</summary><p><span id="mainStreamNote"></span>主流计算计自身时间，其他流的计算只计主流未覆盖的片段。通信含 DeepEP，按所有计算流未覆盖的片段计。</p><p>Memcpy Host-bound 计同一宿主线程处理相关搬运 API 时，主流尚未下发且设备上对应搬运流正在执行的交集。DT 会扣除已记录的主流设备等待。Memcpy 独行要求当时只有搬运在执行，命中 Host-bound 的片段优先归入 Host-bound。其他重叠时段归入 Memcpy 其他并行，影响记 0。Host-bound 统计反映已定位的区间，实际还可能有采集无法判定的等待。</p><p>同一次调用可跨多个类别，各行显示该类的调用次数和圈内耗时。Timeline 影响按每行两侧各自的区间并集计算，跨行可能重叠。设备 Free time 和组合核间间隔显示为参考项。</p><p>通信量与带宽按触及当前行的完整调用去重。同一调用可出现在不同 Timeline 类别中。集合通信使用单 rank 等效字节。UB 传输速率另按记录到的数据包忙时计算。</p><p>算子实现按两侧分别标注。编译器 Triton 名称或源码中对应的 Triton JIT kernel 标为 Triton，其余设备算子归入其他。实现筛选命中任一侧即保留该匹配行。</p></details>
+ <p class="small">时间框使用各侧原始毫秒坐标。与圈选有正时长重叠的事件计一次，累计耗时按圈选边界裁切。跨流算子耗时可重叠。单边正则规则在汇总中分为有效配对和未配对两行，已归属其他配对的调用留在各自的行。组合调用按圈内首尾跨度计时，包含核间间隔，重叠的核时间只计一次。核间隔可能有其他流在执行。Shape 按圈内有连线的调用核对。通信比较元素数和组大小，DeepEP 比较可对应的主输入。</p>
+</section>
+<div class="inspector">
+ <section class="surface">
+  <h2>算子定位</h2><div id="selection" aria-live="polite"></div>
+  <div class="actions"><button id="pairFocus">缩放到选中事件</button><button id="pairAlign">对齐这组算子</button></div>
+ </section>
+ <section class="surface">
+  <h2>搜索设备事件</h2>
+  <input class="narrow" id="search" type="search" placeholder="算子名、slice ID、task ID 或连接 ID" aria-label="搜索设备事件">
+  <div class="actions"><span id="searchCount" class="small" aria-live="polite"></span>
+   <button id="searchPrev" type="button" aria-label="上一页设备事件" disabled>‹</button>
+   <button id="searchNext" type="button" aria-label="下一页设备事件" disabled>›</button>
+  </div>
+  <div id="matchResults"></div>
+ </section>
+</div>
+<section class="surface">
+ <h2>手动匹配规则</h2>
+ <form id="ruleForm">
+  <div class="ruleGrid">
+   <div>
+     <b><span data-side="0">H20</span> 算子</b><div id="ruleKernels0"></div><datalist id="hNames"></datalist>
+     <button id="addKernel0" type="button">＋ 添加 <span data-side="0">H20</span> 核</button>
+   </div>
+   <div>
+     <b><span data-side="1">DT</span> 算子</b><div id="ruleKernels1"></div><datalist id="nNames"></datalist>
+     <button id="addKernel1" type="button">＋ 添加 <span data-side="1">DT</span> 核</button>
+   </div>
+  </div>
+  <div class="actions"><label>应用范围 <select id="ruleScope"><option value="range">当前双侧圈选</option><option value="whole">整步</option><option value="saved" hidden>保留已保存范围</option></select></label><label>配对方式 <select id="ruleMethod"><option value="sequence">逐调用连线</option><option value="aggregate">双侧范围汇总</option></select></label><button id="saveRule" type="submit">添加规则</button><button id="cancelRuleEdit" type="button" hidden>取消编辑</button><button id="useEvent" type="button">填入当前侧算子</button></div>
+ </form>
+ <p class="small">每个成员可选精确名称、通配符（*、?）或正则。正则直接填表达式，如 <code>^kernel_.*$</code>。同一设备流上的完整序列计一次，两侧按出现顺序配对。手动规则汇总仅计已配对调用。双侧范围汇总使用精确名称，可按流号筛选，适用于跨流或两侧调用次数不同的操作。先按范围（双侧圈选优先于整步），再按匹配方式（精确优先于正则和通配符）。同级规则按添加时间从新到旧处理。</p>
+ <div id="ruleFeedback" class="small" aria-live="polite"></div><div id="ruleList"></div>
+ <div class="stats-tools"><label>清单范围 <select id="catalogScope"><option value="whole">整步</option><option value="range">当前圈选</option></select></label>
+  <label>匹配状态 <select id="catalogKind"><option value="all">全部</option><option value="matched">仅匹配</option><option value="missing">仅未匹配</option></select></label>
+  <input id="catalogSearch" type="search" placeholder="搜索两侧算子" aria-label="查找匹配算子">
+  <label>每页 <select id="catalogPageSize" aria-label="匹配清单显示行数"><option value="all">全部</option><option value="30">30</option><option value="100">100</option></select></label><button id="catalogPrev" aria-label="上一页匹配清单">‹</button><button id="catalogNext" aria-label="下一页匹配清单">›</button>
+  <span id="catalogInfo" class="small" aria-live="polite"></span></div>
+ <div class="tablewrap"><table><thead><tr><th scope="col">H20 算子</th><th scope="col">DT 算子</th></tr></thead><tbody id="catalogBody"></tbody></table></div>
+ <p class="small">按顺序点击任一列的算子可追加到该侧规则。灰色行显示未匹配的调用。按圈选查看时，未圈选的一侧使用整步范围。</p>
+</section>
+<details class="surface">
+ <summary>时间坐标与匹配规则</summary>
+ <p class="small" id="provenance"></p>
+ <p class="small">对齐只给两边加时间偏移。<span id="originNote"></span>分组泳道可同时包含多条物理流，点击事件可查看流号或运行时 ID。</p>
+ <p class="small">微批 0 的连线经端点、流程、次序、通信组或形状复核。通信签名匹配要求同组调用序列结构一致，配对事件的集合通信类型、dtype、组大小和元素数一致。顺序候选基于同名核或同类 DeepEP 主核与尾核的调用次序。</p>
+</details>
+</main>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+{{JS}}
+</script></body></html>

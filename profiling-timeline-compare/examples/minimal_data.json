@@ -1,0 +1,20 @@
+{
+  "traceRanges": [[0, 1000000], [0, 1200000]],
+  "origins": ["GPU 第 1 步起点", "NPU 第 1 步起点"],
+  "sideLabels": ["GPU", "NPU"],
+  "title": "示例 · GPU 与 NPU 设备时间线",
+  "devices": [
+    {"name": "GPU", "names": ["kernel_a", "kernel_b", "AllGather"],
+     "events": [[0, 200000, 0, 0, "7", "1"], [200000, 500000, 1, 0, "7", "2"], [500000, 700000, 2, 1, "7", "3"]]},
+    {"name": "NPU", "names": ["op_a", "op_b", "AllGather"],
+     "events": [[0, 300000, 0, 0, "61", "1"], [400000, 900000, 1, 0, "61", "2"], [900000, 1100000, 2, 1, "61", "3"]]}
+  ],
+  "profile": {"id": "example", "label": "示例采集", "file": "example.html"},
+  "initialRules": [{"h": ["kernel_*"], "n": ["op_*"], "window": null}],
+  "phases": [
+    {"id": "whole", "title": "整步时间线", "parent": null, "ranges": [[0, 1000000], [0, 1200000]], "note": "示例整步。"},
+    {"id": "forward", "title": "前向", "parent": "whole", "ranges": [[0, 500000], [0, 400000]], "note": "第一个通信之前。"}
+  ],
+  "defaultPhase": "forward",
+  "pairs": [[0, [0], 0, "kernel_a · 微批 0"], [1, [1], 2, ""], [2, [2], 1, ""]]
+}
