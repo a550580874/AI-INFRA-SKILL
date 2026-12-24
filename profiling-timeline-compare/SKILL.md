@@ -1,6 +1,6 @@
 ---
 name: profiling-timeline-compare
-description: 把两份性能采集（GPU/NPU 或前后版本）做成一份离线交互式 HTML 时间线。页面由固定模板加一份数据 JSON 生成，带训练阶段对齐、双侧圈选统计、按算子名汇总与逐条事件查询、算子连线、Shape 核对、Timeline 分类与影响、事件搜索和手动匹配规则。适用于已有两侧 trace 的对比。
+description: 支持从 Ascend PyTorch Profiler 目录或 SQLite 生成时间线 JSON。把两份性能采集（GPU/NPU 或前后版本）做成一份离线交互式 HTML 时间线。页面由固定模板加一份数据 JSON 生成，带训练阶段对齐、双侧圈选统计、按算子名汇总与逐条事件查询、算子连线、Shape 核对、Timeline 分类与影响、事件搜索和手动匹配规则。适用于已有两侧 trace 的对比。
 ---
 
 # Profiling 时间线对比
@@ -55,6 +55,21 @@ description: 把两份性能采集（GPU/NPU 或前后版本）做成一份离�
 - 输出目录。文件名用「`{左侧}_{右侧}_{任务}_{步号}_timeline_compare.html`」。
 
 左右两侧的约定是固定的：GPU 侧在下标 0，NPU 侧在下标 1；前后版本对比时旧版本在左边。两侧的采集配置不同时照常对比，并把差异写进分析正文的第一行。
+
+#### 从 Ascend 原始采集准备 JSON
+
+在本技能目录执行。需要 Python 3.10 或更新版本，仅用标准库。左右各提供一份已结束的 Ascend PyTorch Profiler 采集目录或 SQLite 文件。目录会按 rank 递归查找数据库。两侧可分别指定步号和设备，不要求路径结构、步号或流号相同。
+
+1. 将 [Ascend 配置样例](examples/ascend-compare.json) 复制到本次产物目录，按 [配置字段与输入限制](references/ascend-input.md) 修改。样例的 `step: 14` 是原库 `STEP_TIME.id`，只有确认记录为 `ProfilerStep#14` 且从 0 编号时才写作第 15 步。先核对两侧的 rank、主计算流、核名、通信分组和阶段边界，不能照搬样例推断模型。
+2. 用下方命令从事件表生成数据。第一个路径为左侧，第二个为右侧。示例假设已将配置放在技能仓库外的 `/output/run/compare.json`。
+
+```bash
+python -B scripts/prepare_timeline_data.py /capture/old /capture/new/ascend_pytorch_profiler_0.db \
+  --config /output/run/compare.json -o /output/run/timeline_data.json
+```
+
+3. 脚本执行下文步骤 2–8 的提取与初配，并调用 HTML 生成器的格式检查。按各步复核结果，有歧义就修正配置后重新生成。没有阶段依据时设 `segments: []`，不适用的预设设 `presets: []`。来源和缺失点写入 `sourceNote`。保留本次配置和数据，按第 9 节另写分析正文，再将 `timeline_data.json` 传给第 10 节的生成命令。
+4. 只有逐事件导出时可以用文档中的兼容输入，交付说明需逐侧写明来源。脚本不解析 Nsight、未解析的 PROF_* 目录或已有页面。其他后端仍按下文整理事件，不能将旧页面的配对和阶段当作原始采集。
 
 ### 2. 解析两侧的设备事件
 
@@ -140,6 +155,8 @@ python scripts/build_timeline_html.py DATA.json --report REPORT.html -o OUT.html
 
 生成后逐项自检，全部通过才交付：
 
+- 数据准备自检：记录两侧文件、库表或导出来源、rank、原始步号与起止时间。分别复核入图的计算、通信父记录和搬运数量，说明排除项。检查每侧 `shapeIds` 与事件等长，抽核设备 Shape、缺失项和通信载荷。有 DeepEP 通信父记录时按 rank 数、dtype、每 rank 元素数重算签名交并比，对照查询面板。
+- 检查阶段边界覆盖、连线不重复、预设按钮和工具栏快捷圈选。重复用相同采集与配置生成一次 JSON，核对内容一致。
 - 用无头浏览器打开生成的文件，确认「时间坐标与匹配规则」里显示的两侧事件数等于第 2 步核对过的数量。
 - 阶段树里的阶段数等于 `phases` 的条数，圈选范围对比有数据行。
 - 圈选统计与事件查询里，算子汇总的行数大于 0，切换到逐条事件后所选一侧有数据行。

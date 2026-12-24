@@ -1,0 +1,116 @@
+{
+  "sides": [
+    {"name": "旧机", "rank": 0, "step": 14, "mainStream": "auto"},
+    {"name": "新机", "rank": 0, "step": 14, "mainStream": "auto"}
+  ],
+  "copyTypes": [
+    "MEMCPY_ASYNC",
+    "MEMCPY",
+    "MEMCPY_D2D",
+    "MEMCPY_H2D",
+    "MEMCPY_D2H"
+  ],
+  "lanes": [
+    {"source": "task", "pattern": "MEMCPY(?:_.*)?", "track": 3},
+    {"source": "task", "pattern": "MoeEp(?:Dispatch|Combine)(?:Epilogue)?|DistributeBarrierExtend", "track": 2},
+    {"source": "task", "pattern": ".+", "track": 0},
+    {"source": "communication", "pattern": "hcom_alltoall", "track": 2},
+    {"source": "communication", "pattern": ".+", "track": 1}
+  ],
+  "shape": {
+    "missing": [
+      "N/A",
+      "NA"
+    ],
+    "tensorSeparator": ";",
+    "axisSeparator": ",",
+    "hostFallback": true
+  },
+  "communication": {
+    "instanceSuffix": "_(?:AicpuKernel)?_[0-9]+_[0-9]+_[0-9]+$",
+    "types": {"hcom_allGather": "AllGather", "hcom_reduceScatter": "ReduceScatter", "hcom_allReduce": "AllReduce", "hcom_batchSendRecv": "BatchSendRecv", "hcom_alltoall": "AllToAll"},
+    "bytesPerElement": {"BFP16": 2, "BF16": 2, "FP16": 2, "FP32": 4, "INT32": 4, "INT64": 8},
+    "byteFactors": {
+      "AllGather": [1, 0],
+      "ReduceScatter": [1, 0],
+      "AllReduce": [2, -1]
+    },
+    "exportCount": "([0-9]+)(?:（HCCL count 字段）)?"
+  },
+  "exportLanes": {"0": "task", "1": "communication", "2": "communication", "3": "mixed", "4": "task", "5": "skip", "6": "skip", "7": "skip"},
+  "matching": {
+    "communication": true,
+    "candidateTracks": [0, 2],
+    "compareFields": [
+      "types",
+      "blocks"
+    ],
+    "requireBothFields": true,
+    "checkGlobalOrder": true
+  },
+  "defaultPhase": "whole",
+  "segments": [
+    {
+      "id": "phase1",
+      "title": "首个 Attention 反向前",
+      "note": "步起点到首个 FlashAttnGrad 起点。此段可能包含非 Attention 的反向工作。",
+      "until": {"pattern": "FlashAttnGrad", "field": "start", "occurrence": "first"}
+    },
+    {
+      "id": "phase2",
+      "title": "Attention 前反向交错",
+      "note": "首个 FlashAttnGrad 起点至最后一个 FlashAttn 终点。按设备核顺序推定，前、反向微批编号均待归因。",
+      "until": {"pattern": "FlashAttn", "field": "end", "occurrence": "last"}
+    },
+    {
+      "id": "phase3",
+      "title": "末段 Attention 反向",
+      "note": "最后一个 FlashAttn 终点至最后一个 FlashAttnGrad 终点。",
+      "until": {"pattern": "FlashAttnGrad", "field": "end", "occurrence": "last"}
+    },
+    {"id": "phase4", "title": "步末过渡（待归因）", "note": "最后一个 FlashAttnGrad 终点至采集步结束，未归为某个特定微批。"}
+  ],
+  "presets": [
+    {"id": "dispatch", "kernel": "MoeEpDispatchEpilogue", "title": "Dispatch 尾处理", "evidence": "按完整核名 MoeEpDispatchEpilogue 筛选两侧整步的设备记录。"},
+    {"id": "attn", "kernel": "FlashAttn", "title": "Attention 前向", "evidence": "按完整核名 FlashAttn 筛选两侧整步的设备记录。"},
+    {"id": "grad", "kernel": "FlashAttnGrad", "title": "Attention 反向", "evidence": "按完整核名 FlashAttnGrad 筛选两侧整步的设备记录。"}
+  ],
+  "tritonPatterns": [
+    "triton_.*",
+    "matmul_kernel_persistent",
+    "_(?:rms_norm_and_inv_rms|residual_add_rms_norm|k_rms_norm)_(?:forward|backward)_kernel",
+    "_rms_norm_forward_kernel",
+    "_(?:varlen_)?qkv_part_rope_kernel",
+    "_segmented_copy_kernel",
+    "_embedding_backward_kernel",
+    "_partial_histogram",
+    "_reduce_histogram",
+    "_halo_copy",
+    "_multiply_grad_if_needed",
+    "_swiglu_and_(?:mul_probs_and_)?input_quant_kernel",
+    "_act_quant_v2_kernel",
+    "_dequant_swiglu_forward_kernel",
+    "_hidden_states_mul_probs_kernel",
+    "act_dequant_kernel",
+    "_swiglu_bwd_with_input_quant_kernel",
+    "_dequant_swiglu_and_mul_probs_kernel",
+    "_split_packed_qkv_kernel"
+  ],
+  "eventQuery": {
+    "scopes": [
+      {
+        "label": "业务算子与设备搬运",
+        "tracks": [0, 1, 2, 3]
+      },
+      {
+        "label": "仅计算与通信",
+        "tracks": [0, 1, 2]
+      },
+      {
+        "label": "仅 DeepEP",
+        "tracks": [2]
+      }
+    ]
+  },
+  "sourceNote": "按 TASK 与 COMPUTE_TASK_INFO 关联计算，取指定的搬运类型和 COMMUNICATION_OP 父记录。运行时 ID 为 globalTaskId 或 opId。未将通信子任务、同步任务或推导空窗重复计入。通信载荷取 rankSize、数据类型和 HCCL count。主计算流按计算调用数选取，未推定 Host-bound 片段。"
+}
