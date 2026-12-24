@@ -1568,7 +1568,7 @@ function eqWindows(side) {
 }
 function eqSignature(side,id) {
   const event=sides[side].events[id], collective=sides[side].collectives[id];
-  if(event[3]===1&&collective)
+  if((event[3]===1||event[3]===2)&&collective)
     return collective[3]+" ranks · "+collective[2]+" · "+pct(collective[4],0)+" 元素";
   const shape=shapeFor(side,id);
   if(!shape)return "";
