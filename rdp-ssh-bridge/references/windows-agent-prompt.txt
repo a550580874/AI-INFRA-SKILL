@@ -1,0 +1,10 @@
+请在当前 Windows RDP 跳板桌面完成一次性 Codex 文件桥接部署。任务边界为核实、复制、配置、启动和验收。后续任务由 Mac Codex 和 worker 处理。
+
+1. 在当前普通 Windows 用户会话核实实际的 \\tsclient\… 共享映射。打开该目录的 deployment.ready.json、bridge.json、PROTOCOL.md、DEPLOY_WINDOWS.md 和 windows 文件夹。将共享清单的 SHA-256 与 Mac 单独给出的摘要比较。查缺项、身份或摘要冲突后先报告，等待 Mac 补包。不要另写执行器。
+2. 读取 DEPLOY_WINDOWS.md 的逐步命令，或用 WINDOWS_QUICK.md 的校验安装流程。记录 whoami、当前会话、PowerShell 版本、OpenSSH 路径/版本和同一会话下的共享读写。检查队列是否有未知任务。只读取连接所需的元信息，凭据留在用户自己的认证环境。
+3. 按文档复制固定版本至 %LOCALAPPDATA%\CodexBridge，保留现有本地配置和任务记录。先运行本地离线自测，再从普通的独立可见 PowerShell 窗口运行本地 start.ps1。策略拦截时返回脱敏原始错误，由用户决定正常运行路径。不要更改系统策略、注册服务或增加自启动。
+4. 如用户还没有指定 SSH 目标，保留 targets=[] 先验收文件通道。已有明确授权时才按用户指定的账号、端口、本地 Host 别名配置。严格保留主机密钥校验。任何认证提示交用户在可信终端处理。只用 hostname、whoami、pwd 和 BatchMode 测试。遇到 SSH 127，查看本地探测 stderr 及远端标记，确认它是命令错误还是其他错误。不要把 heartbeat 的 verified 字段当作命令成功。
+5. 核对同一实例两次推进的心跳和 Windows 当前进程身份。若工具能单独回写但无法让 worker 写入共享，记录失败的路径、API 和原始错误，停止失败的持锁实例，再让用户从普通 Windows PowerShell 启动既有本地副本。不要尝试关闭安全机制。
+6. 在 status\deploy-report.json 以有效 UTF-8 JSON 写回环境、实际目录、进程身份、版本与桥接 ID、实例、心跳、已配置别名、SSH 非交互验证与剩余阻塞，保留真实结果。在线心跳只能由 worker 生成。若失败，附脱敏原始错误并留给 Mac Codex。实际在线后保留窗口，通知 Mac 做随机 ping 和 SSH 端到端验证。正常停止使用本地 stop.request 标记并等待 Stopped.。
+
+共享内没有私钥、密码、令牌或完整 SSH 配置。只在已配置的目标上执行用户授权的操作。
